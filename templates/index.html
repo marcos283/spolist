@@ -76,8 +76,8 @@
             event.preventDefault(); // Prevent the default form submission
 
             const form = event.target;
-            const seed_artists = form.elements.seed_artists.value.split(',').filter(s => s.trim() !== '');
-            const seed_genres = form.elements.seed_genres.value.split(',').filter(s => s.trim() !== '');
+            const seed_artists = form.elements.seed_artists.value.split(',').map(s => s.trim()).filter(s => s !== '');
+            const seed_genres = form.elements.seed_genres.value.split(',').map(s => s.trim()).filter(s => s !== '');
             const discovery_level = form.elements.discovery_level.value;
             const mood = form.elements.mood.value;
 
