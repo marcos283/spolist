@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spotify Playlist Creator</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f4f4; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #1DB954; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input[type="text"], select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        .btn { display: inline-block; background-color: #1DB954; color: white; padding: 10px 15px; border: none; border-radius: 20px; cursor: pointer; text-decoration: none; font-size: 16px; }
+        .btn:hover { background-color: #1ed760; }
+        .logout { float: right; }
+        #results { margin-top: 20px; }
+        ul { list-style-type: none; padding: 0; }
+        li { background: #eee; padding: 10px; margin-bottom: 5px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="/logout" class="btn logout">Logout</a>
+        <h1>Spotify Playlist Creator</h1>
+        <p>Discover new music tailored to your taste.</p>
+
+        <form id="playlist-form">
+            <div class="form-group">
+                <label for="seed_artists">Seed Artists (comma-separated)</label>
+                <input type="text" id="seed_artists" name="seed_artists" placeholder="e.g., Tame Impala, Glass Animals">
+            </div>
+
+            <div class="form-group">
+                <label for="seed_genres">Seed Genres (comma-separated)</label>
+                <input type="text" id="seed_genres" name="seed_genres" placeholder="e.g., indie-pop, alternative, rock">
+            </div>
+
+            <div class="form-group">
+                <label for="discovery_level">Discovery Level</label>
+                <select id="discovery_level" name="discovery_level">
+                    <option value="hits">Popular Hits</option>
+                    <option value="hidden_gems">Hidden Gems</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="mood">Mood</label>
+                <select id="mood" name="mood">
+                    <option value="default">Any</option>
+                    <option value="energetic">Energetic</option>
+                    <option value="chill">Chill</option>
+                    <option value="dance">Danceable</option>
+                    <option value="acoustic">Acoustic</option>
+                    <option value="sad">Sad / Melancholic</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn">Generate Draft Playlist</button>
+        </form>
+
+        <div id="results">
+            <h2>Recommended Tracks</h2>
+            <div id="playlist-name-container" style="display:none;">
+                <input type="text" id="playlist_name" style="margin-bottom: 10px;">
+                <button id="create-playlist-btn" class="btn">Create Playlist on Spotify</button>
+            </div>
+            <ul id="track-list">
+                <!-- Tracks will be dynamically inserted here -->
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('playlist-form').addEventListener('submit', async function(event) {
+            event.preventDefault(); // Prevent the default form submission
+
+            const form = event.target;
+            const seed_artists = form.elements.seed_artists.value.split(',').map(s => s.trim()).filter(s => s !== '');
+            const seed_genres = form.elements.seed_genres.value.split(',').map(s => s.trim()).filter(s => s !== '');
+            const discovery_level = form.elements.discovery_level.value;
+            const mood = form.elements.mood.value;
+
+            // Simple validation
+            if (seed_artists.length === 0 && seed_genres.length === 0) {
+                alert('Please provide at least one seed artist or genre.');
+                return;
+            }
+
+            const response = await fetch('/recommendations', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    seed_artists,
+                    seed_genres,
+                    discovery_level,
+                    mood
+                })
+            });
+
+            const tracks = await response.json();
+            const trackList = document.getElementById('track-list');
+            trackList.innerHTML = ''; // Clear previous results
+
+            if (response.ok) {
+                if (tracks.length > 0) {
+                    tracks.forEach(track => {
+                        const li = document.createElement('li');
+                        li.textContent = `${track.name} by ${track.artist}`;
+                        li.dataset.trackId = track.id;
+                        trackList.appendChild(li);
+                    });
+
+                    // Show the create playlist section
+                    const playlistNameContainer = document.getElementById('playlist-name-container');
+                    const playlistNameInput = document.getElementById('playlist_name');
+                    playlistNameInput.value = `My Discovery Playlist (${new Date().toLocaleDateString()})`;
+                    playlistNameContainer.style.display = 'block';
+
+                } else {
+                    trackList.innerHTML = '<li>No tracks found with these criteria. Try something different!</li>';
+                }
+            } else {
+                trackList.innerHTML = `<li>Error: ${tracks.error}</li>`;
+            }
+        });
+
+        document.getElementById('create-playlist-btn').addEventListener('click', async function() {
+            const playlistName = document.getElementById('playlist_name').value;
+            const trackList = document.getElementById('track-list');
+            const trackItems = trackList.getElementsByTagName('li');
+
+            const trackIds = [];
+            for (let item of trackItems) {
+                if(item.dataset.trackId) {
+                    trackIds.push(item.dataset.trackId);
+                }
+            }
+
+            if (!playlistName || trackIds.length === 0) {
+                alert('Playlist name is empty or there are no tracks to add.');
+                return;
+            }
+
+            const response = await fetch('/create_playlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: playlistName,
+                    track_ids: trackIds
+                })
+            });
+
+            const result = await response.json();
+
+            if (response.ok && result.success) {
+                alert(`Playlist '${playlistName}' created successfully!`);
+                // Optionally, provide a link to the new playlist
+                const resultsDiv = document.getElementById('results');
+                const link = document.createElement('a');
+                link.href = result.playlist_url;
+                link.textContent = 'Open playlist on Spotify';
+                link.target = '_blank';
+                resultsDiv.appendChild(link);
+
+            } else {
+                alert(`Error creating playlist: ${result.error}`);
+            }
+        });
+    </script>
+</body>
+</html>
